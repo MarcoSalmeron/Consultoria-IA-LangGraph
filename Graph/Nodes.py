@@ -1,29 +1,42 @@
 from Graph.State import State
-from agents import main_agent, agente_investigador, agente_analista, agente_redactor
+from agents import agente_investigador, agente_analista, agente_redactor
 from langchain.messages import HumanMessage
 
-def main_node(state: State) -> State:
-    # El main_agent solo da la bienvenida
-    response = main_agent.invoke({"messages": state["messages"]})
-    last_msg = response["messages"][-1]
-    # Guardamos el topic en el estado
-    return {**state, "topic": str(last_msg)}
-
 def investigador_node(state: State) -> State:
-    # Usa el topic para hacer la investigación
-    response = agente_investigador.invoke({"messages": [HumanMessage(content=state["topic"])]})
-    return {**state, "research": response}
+    # Tomar el último mensaje humano como topic
+    topic = state["messages"][-1].content
 
-def analista_node(state: State) -> State:
-    # Usa el research para generar la gráfica
-    response = agente_analista.invoke({"messages": [HumanMessage(content=state["research"])]})
-    return {**state, "messages": state["messages"] + [response]}
+    # Invocar al agente con ese topic
+    response = agente_investigador.invoke(
+        {"messages": [HumanMessage(content=topic)]},
+        config={"recursion_limit": 15}
+        )
 
-def redactor_node(state: State) -> State:
-    # Usa research + gráfica para generar el PDF final
-    response = agente_redactor.invoke({
-        "messages": [
-            HumanMessage(content=f"Resumen: {state['research']}, Gráfica: {state['messages'][-1].content}")
-        ]
-    })
-    return {**state, "messages": state["messages"] + [response]}
+    print(f'Tipo de Dato en respuesta del nodo investigador{type(response), response}')
+    # Si el agente devuelve un objeto tipado (ReporteInvestigacion)
+    if hasattr(response, "model_dump_json"):
+        # Es una instancia de Pydantic → conviértelo a JSON string
+        research_str = response.model_dump_json()
+    elif isinstance(response, dict) and "structured_response" in response:
+        # Caso en que venga envuelto en dict
+        research_str = response["structured_response"].model_dump_json()
+    else:
+        # Fallback: tomar el contenido del último mensaje
+        research_str = str(response["messages"][-1].content)
+
+    return {**state, "research": research_str}
+
+
+def analista_node(state: State) -> State:  
+    response = agente_analista.invoke({"messages": [HumanMessage(content=state["research"])]})  
+    last_msg = response["messages"][-1]  # AIMessage con el nombre del archivo  
+    return {**state, "messages": state["messages"] + [last_msg]}  
+  
+def redactor_node(state: State) -> State:  
+    response = agente_redactor.invoke({  
+        "messages": [  
+            HumanMessage(content=f"Resumen: {state['research']}, Gráfica: {state['messages'][-1].content}")  
+        ]  
+    })  
+    last_msg = response["messages"][-1]  
+    return {**state, "messages": state["messages"] + [last_msg]}

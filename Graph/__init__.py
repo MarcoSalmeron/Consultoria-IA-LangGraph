@@ -1,2 +1,2 @@
 from Graph.State import State
-from Graph.Nodes import main_node, investigador_node, analista_node, redactor_node
+from Graph.Nodes import investigador_node, analista_node, redactor_node

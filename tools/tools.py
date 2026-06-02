@@ -1,4 +1,4 @@
-from langchain_tavily import TavilySearch
+from tavily import TavilyClient
 from langchain.tools import tool
 import pandas as pd
 from matplotlib import pyplot as plt
@@ -9,13 +9,28 @@ import os
 
 load_dotenv(override=True)
 
-tavily = TavilySearch(max_results=3)
+tavily = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
 
 @tool
-def deep_research(query: str) -> str:
+def deep_research(query: str) -> dict:
     """Herramienta para investigacion profunda acerca del tema que pida el usuario"""
     print(f'Investigacion profundida: {query}')
-    return tavily.invoke({"query": query})
+
+    response = tavily.search(
+        query=query,
+        search_depth="advanced",
+        max_results=3,
+        include_raw_content=False,
+        include_answer=True
+    )
+
+    return {
+        "resumen": response.get("answer", "No se generó resumen."),
+        "resultados": [
+            {"url": r["url"], "contenido": r["content"]}
+            for r in response["results"]
+        ],
+    }
 
 @tool
 def save_chart(datos_vehiculos: list):
@@ -54,8 +69,6 @@ def generate_report(titulo: str, resumen_mercado: str, lista_modelos_precios: li
         pdf.cell(0, 10, txt=f"- {item}", ln=True)
 
     # 3. Inserción de la Gráfica
-    #ruta_grafica = "grafica_ev.png"
-    os.makedirs(ruta_grafica, exist_ok=True)
     if os.path.exists(ruta_grafica):
         pdf.ln(10)
         pdf.image(ruta_grafica, x=10, w=180)
